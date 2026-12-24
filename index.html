@@ -5,6 +5,14 @@
 <title>Weihnachtsmann-Radar für alle</title>
 <meta name="claude:search" content="Eine niedliche Live-Karte, auf der Kinder am Heiligabend den Flug des Weihnachtsmanns vom Nordpol bis zu sich nach Hause verfolgen. Man gibt Postleitzahl oder Ort in Europa und eine Zielzeit ein, dann fliegt der Schlitten pünktlich dorthin. Winterliche Nachtkarte mit Rentieren, Schneeflocken und Geschenken. Auch bekannt als Santa Tracker oder Weihnachtsmann-Tracker.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Santa-Radar">
+<meta name="theme-color" content="#0f1b3d">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -726,7 +734,7 @@ if(!saved)openSetup();
 requestAnimationFrame(frame);
 
 /* ---------- Selbst aktualisieren: neue Fassung holen, sobald eine da ist ---------- */
-const VERSION='3';let verAt=0;
+const VERSION='4';let verAt=0;
 function checkVersion(){
   if(Date.now()-verAt<5*60000||document.querySelector('.ov.open'))return;verAt=Date.now();
   fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(v=>{v=v.trim();
