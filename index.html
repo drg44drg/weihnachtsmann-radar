@@ -725,6 +725,17 @@ if(document.fonts&&document.fonts.ready)document.fonts.ready.then(layout);
 if(!saved)openSetup();
 requestAnimationFrame(frame);
 
+/* ---------- Selbst aktualisieren: neue Fassung holen, sobald eine da ist ---------- */
+const VERSION='3';let verAt=0;
+function checkVersion(){
+  if(Date.now()-verAt<5*60000||document.querySelector('.ov.open'))return;verAt=Date.now();
+  fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(v=>{v=v.trim();
+    if(/^\d+$/.test(v)&&+v>+VERSION)location.replace(location.pathname+'?v='+v);}).catch(()=>{});
+}
+setTimeout(checkVersion,15000);setInterval(checkVersion,10*60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkVersion();});
+
+
 </script>
 </body>
 </html>
