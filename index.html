@@ -88,7 +88,8 @@ hr{border:0;border-top:2px dashed #cfd7ee;margin:4px 0;width:100%}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 
 .sheet label{font-family:var(--display);font-weight:500;font-size:16px;display:block;margin-bottom:4px}
-.sheet input[type=text],.sheet input[type=time]{width:100%;font:700 18px var(--body);color:var(--ink);background:#fff;border:2px solid #cfd7ee;border-radius:14px;padding:11px 13px;min-height:50px;-webkit-user-select:text;user-select:text}
+.sheet select,.sheet input[type=time]{flex:1 1 130px}
+.sheet input[type=text],.sheet input[type=time],.sheet select{width:100%;font:700 18px var(--body);color:var(--ink);background:#fff;border:2px solid #cfd7ee;border-radius:14px;padding:11px 13px;min-height:50px;-webkit-user-select:text;user-select:text}
 .sheet input:focus-visible{outline:3px solid var(--gold);outline-offset:1px;border-color:var(--red)}
 #sug{display:flex;flex-direction:column;gap:6px;margin-top:8px}
 .sugb{display:flex;justify-content:space-between;align-items:baseline;gap:10px;text-align:left;border:0;border-radius:12px;background:#e7ecfb;color:var(--ink);padding:10px 12px;min-height:44px;cursor:pointer;font-family:var(--body)}
@@ -171,10 +172,11 @@ hr{border:0;border-top:2px dashed #cfd7ee;margin:4px 0;width:100%}
       <div id="sug"></div>
     </div>
     <div>
-      <label for="zeit">Um wie viel Uhr soll er da gewesen sein?</label>
-      <input type="time" id="zeit" value="17:00">
+      <label for="zeit">Wann soll er da gewesen sein?</label>
+      <div class="row"><select id="tag" aria-label="Tag"><option value="0">Heute</option><option value="1">Morgen</option></select>
+      <input type="time" id="zeit" value="17:00" aria-label="Uhrzeit"></div>
     </div>
-    <p>Fünf Minuten nach „Los geht's“ hebt der Schlitten am Nordpol ab, bis dahin läuft ein Countdown. Zur Zielzeit war er bei euch. Später ändern: den Mond oben rechts lange drücken. Dort sind auch die geheimen Eltern-Knöpfe.</p>
+    <p>Fünf Minuten nach „Los geht's“ hebt der Schlitten am Nordpol ab, bis dahin läuft ein Countdown. Zur Zielzeit war er bei euch, auf Wunsch auch erst morgen früh. Später ändern: den Mond oben rechts lange drücken. Dort sind auch die geheimen Eltern-Knöpfe.</p>
     <div class="row">
       <button type="button" class="pbtn" id="bCancel">Abbrechen</button>
       <button type="submit" class="pbtn main" id="bGo" style="text-align:center" disabled>Los geht's</button>
@@ -203,7 +205,7 @@ const norm=s=>s.toLowerCase().replace(/ß/g,'ss').normalize('NFD').replace(/[\u0
 
 /* ---------- Flugplan, alles relativ zur Zielzeit (0 = er war da) ---------- */
 let R_START=-14400,R_ANFLUG=-5400,R_NAH=-3600,R_A=-960,A_DUR=360,KS=1;const R_D=0;
-const rel=t=>{let r=(t-T_DONE)%86400;if(r<-43200)r+=86400;if(r>=43200)r-=86400;return r;};
+const rel=t=>t-T_DONE;
 let POLE,lands,homeLand,CIT,COUNTRIES,ALPS,LAKES,DONAU,ISAR,SIGHTS,EG,SEAS,BASE,LOOP,AWAY;
 const L=(n,lat,lon,min)=>({n,...proj(lat,lon),min});
 function landAt(x,y){for(const l of lands){if(x<l.x0||x>l.x1||y<l.y0||y>l.y1)continue;
@@ -217,9 +219,9 @@ function whereText(p){
 function build(){
   let la=cfg.lat,lo=cfg.lon;const PLA=48.1472,PLO=11.5723;
   MUC=Math.hypot((la-PLA)*111.2,(lo-PLO)*74.2)<2.5;if(MUC){la=PLA;lo=PLO;}
-  P0=la*DG;L0=lo*DG;POLE=proj(90,0);T_DONE=HM(cfg.time);
+  P0=la*DG;L0=lo*DG;POLE=proj(90,0);T_DONE=targetSec(cfg);
   // Abflug: fünf Minuten nach dem Einrichten (cfg.start), Ankunft zur Zielzeit. Ohne cfg.start: vier Stunden Flug.
-  let FD=14400;if(cfg.start!=null){FD=((T_DONE-cfg.start)%86400+86400)%86400;FD=Math.max(360,Math.min(41400,FD));}
+  let FD=14400;if(cfg.start!=null)FD=Math.max(360,Math.min(48*3600,T_DONE-cfg.start));
   KS=Math.min(1,FD/5400);R_START=-FD;R_NAH=-3600*KS;R_A=-960*KS;A_DUR=360*KS;R_ANFLUG=FD>=6300?-5400:R_NAH+(R_START-R_NAH)*.4;
   lands=G.map.map(c=>{const path=new Path2D(),rings=[];let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
     for(const d of c.r){const r=new Float32Array(d.length);let lon=0,lat=0;
@@ -275,12 +277,15 @@ const circ=dt=>{const th=2*Math.PI*dt/48;return{x:.02+.26*Math.sin(th),y:.06+.13
 /* ---------- Zustand (Automatik oder Eltern-Knopf) ---------- */
 let st={mode:'auto'};
 const clock={sim:false,base:0,at:0,speed:1};
-function realNow(){const d=new Date();return d.getHours()*3600+d.getMinutes()*60+d.getSeconds()+d.getMilliseconds()/1000;}
+function realNow(){return Date.now()/1000;}
+const dayStr=off=>{const d=new Date();d.setDate(d.getDate()+off);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+function targetSec(c){const a=c.day.split('-'),b=c.time.split(':');return new Date(+a[0],a[1]-1,+a[2],+b[0],+b[1]).getTime()/1000;}
+const dayName=c=>c.day===dayStr(0)?'heute':c.day===dayStr(1)?'morgen':c.day.split('-').reverse().slice(0,2).join('.')+'.';
 function now(){return clock.sim?clock.base+(performance.now()-clock.at)/1000*clock.speed:realNow();}
 const today=()=>new Date().toDateString();
-const sig=()=>cfg.name+'|'+cfg.time;
-function save(){if(clock.sim)return;try{localStorage.setItem('santa-st2',JSON.stringify({st,day:today(),sig:sig()}));}catch(e){}}
-function load(){st={mode:'auto'};try{const s=JSON.parse(localStorage.getItem('santa-st2')||'null');if(s&&s.day===today()&&s.sig===sig()&&s.st&&s.st.mode)st=s.st;}catch(e){}}
+const sig=()=>cfg.name+'|'+cfg.day+'|'+cfg.time;
+function save(){if(clock.sim)return;try{localStorage.setItem('santa-st2',JSON.stringify({st,sig:sig()}));}catch(e){}}
+function load(){st={mode:'auto'};try{const s=JSON.parse(localStorage.getItem('santa-st2')||'null');if(s&&s.sig===sig()&&s.st&&s.st.mode)st=s.st;}catch(e){}}
 function eff(){
   if(st.mode==='hold')return{tA:Infinity,dur:1,pA:POLE,tD:Infinity};
   if(st.mode==='arrive')return{tA:st.tA,dur:45,pA:st.pA,tD:st.tA+45+420,manual:true};
@@ -609,7 +614,7 @@ const HINTS={way:['Rudolphs Nase leuchtet heute besonders hell.','Der Schlitten 
   nah:['Pssst: Er kommt nur, wenn kein Kind zuschaut.','Er bringt erst den Nachbarorten die Geschenke.','Ob er schon die Kirchenglocken hört?'],
   approach:['Haltet euch fest, gleich ist er da!'],circle:['Die Geschenke purzeln durch die Schornsteine.'],done:['Schaut schnell unter den Baum!']};
 let hudAt=0,lastKey='',whereAt=0,whereTxt='';
-const fmtT=t=>{t=((t%86400)+86400)%86400;return String(Math.floor(t/3600)).padStart(2,'0')+':'+String(Math.floor(t%3600/60)).padStart(2,'0');};
+const fmtT=t=>{const d=new Date(t*1000);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');};
 function hud(t,p){
   const n=performance.now();if(n-hudAt<250)return;hudAt=n;
   $('clock').textContent=fmtT(now())+' Uhr';
@@ -622,7 +627,7 @@ function hud(t,p){
   else if(p.phase==='done'){where='Der Weihnachtsmann war da!';hint=HINTS.done[0]+' '+(p.far?'Er ist unterwegs zu den Kindern in aller Welt.':'Jetzt fliegt er weiter: '+whereTxt+'.');}
   else if(p.phase==='approach'){where=p.near?'Über den Dächern von '+cfg.name:'Im Landeanflug auf '+cfg.name;hint=HINTS.approach[0];}
   else if(p.phase==='circle'){where='Er ist bei euch!';hint=HINTS.circle[0];}
-  else{const a=HINTS[p.phase];hint=a[Math.floor((t+86400)/40)%a.length];}
+  else{const a=HINTS[p.phase];hint=a[Math.floor(Math.abs(t)/40)%a.length];}
   if(where!==lastKey){$('where').textContent=where;lastKey=where;}
   $('hint').textContent=hint;
   const km=kmHome(p);
@@ -636,7 +641,7 @@ function hud(t,p){
 }
 function pstate(t,p){
   const m={auto:'Automatik läuft',hold:'Er wird aufgehalten',arrive:'Ihr habt ihn gerufen',done:'Ihr habt gesagt: Er war da'}[st.mode];
-  $('pstate').textContent=`Ziel: ${cfg.name}, ${cfg.time} Uhr. ${m}. Gerade: ${PHN()[p.phase]}${clock.sim?'. Probe-Uhrzeit '+fmtT(now())+' Uhr':''}.`;
+  $('pstate').textContent=`Ziel: ${cfg.name}, ${dayName(cfg)} ${cfg.time} Uhr. ${m}. Gerade: ${PHN()[p.phase]}${clock.sim?'. Probe-Uhrzeit '+fmtT(now())+' Uhr':''}.`;
   $('autoTxt').textContent=`Landeanflug ${fmtT(T_DONE+R_A)}, bei euch ${fmtT(T_DONE+R_A+A_DUR)}, war da ab ${fmtT(T_DONE)} Uhr.`;
   for(const[b,k]of[['bHold','hold'],['bAuto','auto']])$(b).setAttribute('aria-pressed',st.mode===k);
 }
@@ -696,22 +701,23 @@ function showSugs(){
 }
 $('place').addEventListener('input',()=>{pick=null;sugs=search($('place').value);if(sugs.length===1)pick=sugs[0];$('bGo').disabled=!sugs.length;showSugs();});
 function openSetup(){
-  $('place').value=saved?cfg.name:'';$('zeit').value=cfg.time;pick=saved?{name:cfg.name,lat:cfg.lat,lon:cfg.lon}:null;sugs=[];showSugs();
+  $('place').value=saved?cfg.name:'';$('zeit').value=cfg.time;
+  {const f=o=>{const d=new Date();d.setDate(d.getDate()+o);return d.getDate()+'.'+(d.getMonth()+1)+'.';};const tg=$('tag');tg.options[0].textContent='Heute, '+f(0);tg.options[1].textContent='Morgen, '+f(1);tg.value=saved&&cfg.day===dayStr(1)?'1':'0';}pick=saved?{name:cfg.name,lat:cfg.lat,lon:cfg.lon}:null;sugs=[];showSugs();
   $('bGo').disabled=!pick;$('bCancel').style.display=saved?'':'none';setup.classList.add('open');
 }
 $('bCancel').onclick=()=>setup.classList.remove('open');
 $('fSetup').addEventListener('submit',e=>{e.preventDefault();
   const s=pick||sugs[0];if(!s)return;const z=$('zeit').value||'17:00';
   const nm=s.name.split(',')[0].split('/')[0].trim(),keep=saved&&cfg.start!=null&&cfg.name===nm&&cfg.lat===s.lat&&cfg.lon===s.lon;
-  cfg={name:nm,lat:s.lat,lon:s.lon,time:z.slice(0,5),start:keep?cfg.start:(realNow()+300)%86400};saved=true;
+  cfg={name:nm,lat:s.lat,lon:s.lon,time:z.slice(0,5),day:dayStr(+$('tag').value),start:keep?cfg.start:realNow()+300};saved=true;
   try{localStorage.setItem('santa-cfg2',JSON.stringify(cfg));}catch(err){}
   clock.sim=false;build();load();camInit=false;trailAt=-1e9;lastKey='';whereAt=0;setView('follow');setup.classList.remove('open');
 });
 
 /* ---------- Start ---------- */
 let saved=false;
-cfg={name:'München',lat:48.1472,lon:11.5723,time:'17:00'};
-try{const c=JSON.parse(localStorage.getItem('santa-cfg2')||'null');if(c&&c.name&&isFinite(c.lat)&&isFinite(c.lon)&&/^\d\d:\d\d$/.test(c.time)){cfg=c;saved=true;}}catch(e){}
+cfg={name:'München',lat:48.1472,lon:11.5723,time:'17:00',day:dayStr(0)};
+try{const c=JSON.parse(localStorage.getItem('santa-cfg2')||'null');if(c&&c.name&&isFinite(c.lat)&&isFinite(c.lon)&&/^\d\d:\d\d$/.test(c.time)){if(!/^\d{4}-\d\d-\d\d$/.test(c.day||'')){c.day=dayStr(0);if(c.start!=null&&c.start<86400){const m=new Date();m.setHours(0,0,0,0);c.start=m.getTime()/1000+c.start;}}cfg=c;saved=true;}}catch(e){}
 build();load();
 addEventListener('resize',layout);addEventListener('orientationchange',()=>setTimeout(layout,200));
 layout();
