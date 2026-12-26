@@ -410,7 +410,22 @@ function build(){
   LOOP=[[0,lp[5]],[7,lp[0]],[14,lp[1]],[21,lp[2]],[27,lp[3]],[34,lp[4]],[40,lp[5]]].map(a=>({t:a[0]*60,x:a[1].x,y:a[1].y}));
   AWAY=[[10,150,-20],[28,420,-10],[45,800,-25],[70,1500,-30],[95,2400,-35]].map(a=>{let x=a[1]*Math.cos(a[2]*DG),y=a[1]*Math.sin(a[2]*DG);
     const c=nearCity(x,y,150,250,used,100);if(c){used.add(c);x=c.x;y=c.y;}return{t:a[0]*60,x,y};});
+  // Zeitplan der langen Strecke: über Meer schnell, über Land 80 % der Zeit
+  {const N=360,T0=R_START,T1=R_NAH,seg=[];let lenL=0,lenS=0,prev=along(BASE,T0);
+    for(let i=1;i<=N;i++){const q=along(BASE,T0+(T1-T0)*i/N),d=Math.hypot(q.x-prev.x,q.y-prev.y),land=!!landAt((prev.x+q.x)/2,(prev.y+q.y)/2);seg.push({d,land});if(land)lenL+=d;else lenS+=d;prev=q;}
+    const fL=lenL>0&&lenS>0?.8:lenL>0?1:0,tot=T1-T0;let tc=T0,g=0;WARP=[{t:T0,u:T0,g:0}];
+    seg.forEach((sg,i)=>{const dt=sg.land?tot*fL*sg.d/lenL:tot*(1-fL)*sg.d/lenS;tc+=dt;if(sg.land)g+=dt;WARP.push({t:tc,u:T0+(T1-T0)*(i+1)/N,g});});}
   buildVillage();
+}
+let WARP=[];
+function warp(t){ // Uhrzeit -> Stelle auf der Route (u) und bisherige Zeit über Land (g)
+  const n=WARP.length;if(t<=WARP[0].t)return WARP[0];if(t>=WARP[n-1].t)return WARP[n-1];
+  let a=0,b=n-1;while(b-a>1){const m=(a+b)>>1;if(WARP[m].t<=t)a=m;else b=m;}
+  const A=WARP[a],B=WARP[b],k=(t-A.t)/((B.t-A.t)||1);return{u:A.u+(B.u-A.u)*k,g:A.g+(B.g-A.g)*k};
+}
+function landSecs(t){ // Sekunden über Land: nur dann werden Geschenke verteilt
+  const e=eff(),tt=Math.min(t,e.tA),g=tt<=R_START?0:tt<R_NAH?warp(tt).g:WARP[WARP.length-1].g+(tt-R_NAH);
+  return g+Math.max(0,t-e.tA);
 }
 function along(pts,t){
   const n=pts.length;
@@ -424,7 +439,7 @@ function along(pts,t){
 }
 function preA(t){
   if(t<R_START)return{x:POLE.x,y:POLE.y,phase:'pre'};
-  if(t<=R_A){const p=along(BASE,t);p.phase=t<R_ANFLUG?'way':t<R_NAH?'anflug':'nah';return p;}
+  if(t<=R_A){const p=along(BASE,t<R_NAH?warp(t).u:t);p.phase=t<R_ANFLUG?'way':t<R_NAH?'anflug':'nah';return p;}
   const p=along(LOOP,(t-R_A)%(40*60));p.phase='nah';return p;
 }
 const circ=dt=>{const th=2*Math.PI*dt/48;return{x:.02+.26*Math.sin(th),y:.06+.13*Math.sin(2*th)};};
@@ -816,7 +831,7 @@ function hud(t,p){
   const km=kmHome(p),dv=useMi?km*.621371:km,here=p.phase==='circle'||km<1;
   $('dist').textContent=here?T.arrived:(dv>200?Math.round(dv/10)*10:Math.round(dv)).toLocaleString(LOC[lang])+(useMi?' mi':' km');
   $('lDist').textContent=p.phase==='done'?T.gone:here?T.overN(cfg.name):T.toYou;
-  $('gifts').textContent=Math.max(0,Math.floor((t-R_START)*41237)).toLocaleString(LOC[lang]);
+  $('gifts').textContent=Math.max(0,Math.floor(landSecs(t)*41237)).toLocaleString(LOC[lang]);
   const pr=p.phase==='done'||p.phase==='circle'?1:Math.max(0,Math.min(1,1-km/kmHome(POLE)));
   $('fill').style.width=pr*100+'%';$('knob').style.left=pr*100+'%';
   $('moon').classList.toggle('sim',clock.sim);
@@ -946,7 +961,7 @@ if(!saved)openSetup();
 requestAnimationFrame(frame);
 
 /* ---------- Selbst aktualisieren: neue Fassung holen, sobald eine da ist ---------- */
-const VERSION='1';let verAt=0;
+const VERSION='2';let verAt=0;
 function checkVersion(){
   if(Date.now()-verAt<5*60000||document.querySelector('.ov.open'))return;verAt=Date.now();
   fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(v=>{v=v.trim();
